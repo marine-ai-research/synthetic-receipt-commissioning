@@ -1,0 +1,52 @@
+name: Synthetic guardian receipts
+on:
+  workflow_dispatch:
+    inputs:
+      attempt:
+        description: Previously reviewed fresh synthetic attempt UUID (never reuse)
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: synthetic-guardian-commissioning
+  cancel-in-progress: false
+jobs:
+  synthetic-receipts:
+    name: synthetic-receipts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: watchdog-approval
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Separate reviewed source gate
+        env:
+          ACTUAL_COMMIT: ${{ github.sha }}
+          REVIEWED_COMMIT: ${{ vars.REVIEWED_SYNTHETIC_RECEIPT_COMMIT }}
+        run: |
+          test "${#REVIEWED_COMMIT}" -eq 40
+          test "$ACTUAL_COMMIT" = "$REVIEWED_COMMIT"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Observe synthetic state and publish signed receipts only
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          SYNTHETIC_VISIBILITY: ${{ github.event.repository.visibility }}
+          SYNTHETIC_ATTEMPT: ${{ inputs.attempt }}
+          REVIEWED_SYNTHETIC_RECEIPT_COMMIT: ${{ vars.REVIEWED_SYNTHETIC_RECEIPT_COMMIT }}
+          SYNTHETIC_GUARDIAN_ROLE_ARN: ${{ vars.SYNTHETIC_GUARDIAN_ROLE_ARN }}
+          SYNTHETIC_BROKER_VERSION_ARN: ${{ vars.SYNTHETIC_BROKER_VERSION_ARN }}
+          SYNTHETIC_OBSERVER_VERSION_ARN: ${{ vars.SYNTHETIC_OBSERVER_VERSION_ARN }}
+          SYNTHETIC_AWS_ACCOUNT_ID: ${{ vars.SYNTHETIC_AWS_ACCOUNT_ID }}
+          SYNTHETIC_REPOSITORY_ID: ${{ vars.SYNTHETIC_REPOSITORY_ID }}
+          SYNTHETIC_OWNER_ID: ${{ vars.SYNTHETIC_OWNER_ID }}
+          SYNTHETIC_POLICY_SHA: ${{ vars.SYNTHETIC_POLICY_SHA }}
+          SYNTHETIC_REQUEST_SHA: ${{ vars.SYNTHETIC_REQUEST_SHA }}
+          SYNTHETIC_AUDIENCE_PREFIX: ${{ vars.SYNTHETIC_AUDIENCE_PREFIX }}
+        run: python3 -I -B tools/synthetic-receipts/receipt_runner.py
